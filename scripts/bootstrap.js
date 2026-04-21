@@ -95,6 +95,25 @@ async function bootstrap() {
   console.log("Table master_data created.");
 
   // ─────────────────────────────────────────────────────────────────────
+  // TABLE 3 — users
+  // ─────────────────────────────────────────────────────────────────────
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id         CHAR(36)     NOT NULL DEFAULT (UUID()),
+      name       VARCHAR(255) NOT NULL,
+      email      VARCHAR(255) NOT NULL,
+      user_id    VARCHAR(64)  NOT NULL,
+      password   VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP    NULL DEFAULT CURRENT_TIMESTAMP,
+
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_user_id (user_id),
+      UNIQUE KEY uq_email (email)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+  console.log("Table users created.");
+
+  // ─────────────────────────────────────────────────────────────────────
   // Seed default master data
   // ─────────────────────────────────────────────────────────────────────
 const seeds = [
@@ -195,6 +214,13 @@ const seeds = [
     );
   }
   console.log("Master data seeded.");
+
+  // ── Seed default user ───────────────────────────────────────────────
+  await conn.query(`
+    INSERT IGNORE INTO users (name, email, user_id, password)
+    VALUES (?, ?, ?, ?)
+  `, ["Admin User", "admin@example.com", "admin", "admin"]);
+  console.log("Default admin user seeded.");
 
   await conn.end();
   console.log("\nBootstrap complete ✓\n");
