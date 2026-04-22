@@ -84,7 +84,7 @@ async function bootstrap() {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS master_data (
       id         INT UNSIGNED  NOT NULL AUTO_INCREMENT,
-      list_key   VARCHAR(64)   NOT NULL COMMENT 'customers | suppliers | machines | departments | part_types | field_owners',
+      list_key   VARCHAR(64)   NOT NULL COMMENT 'customers | suppliers | machines | departments | part_types | field_owners | dept_owners',
       items      JSON          NOT NULL COMMENT 'Array of strings or objects',
       updated_at TIMESTAMP     NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
@@ -203,8 +203,41 @@ const seeds = [
       {cumulativeTrainingHours:0 },
       {cumulativesales:0}
     ])
-
-  }
+  },
+  {
+    list_key: "dept_owners",
+    items: JSON.stringify([
+      { sl: 1, name: "Ashish", email: "ashish.tiwari1@rsbglobal.com" },
+      { sl: 2, name: "Sudhir", email: "sudhir.sahoo@rsbglobal.com" },
+      { sl: 3, name: "Brijesh", email: "brijesh.singh@rsbglobal.com" },
+      { sl: 4, name: "Brijesh", email: "brijesh.singh@rsbglobal.com" },
+      { sl: 5, name: "Brijesh", email: "brijesh.singh@rsbglobal.com" },
+      { sl: 6, name: "Brijesh", email: "brijesh.singh@rsbglobal.com" },
+      { sl: 7, name: "Brijesh", email: "brijesh.singh@rsbglobal.com" },
+      { sl: 8, name: "OM", email: "om.chand@rsbglobal.com" },
+      { sl: 9, name: "Rakesh", email: "rakesh.pal@rsbglobal.com" },
+      { sl: 10, name: "OM", email: "om.chand@rsbglobal.com" },
+      { sl: 11, name: "Dipti", email: "dipti.das@rsbglobal.com" },
+      { sl: 12, name: "Dipti", email: "dipti.das@rsbglobal.com" },
+      { sl: 13, name: "Sudhir", email: "sudhir.sahoo@rsbglobal.com" },
+      { sl: 14, name: "Ashish", email: "ashish.tiwari1@rsbglobal.com" },
+      { sl: 15, name: "Avinash", email: "avinash.choudhary@rsbglobal.com" },
+      { sl: 16, name: "Avinash", email: "avinash.choudhary@rsbglobal.com" },
+      { sl: 17, name: "Avinash", email: "avinash.choudhary@rsbglobal.com" },
+      { sl: 18, name: "Avinash", email: "avinash.choudhary@rsbglobal.com" },
+      { sl: 19, name: "OM", email: "om.chand@rsbglobal.com" },
+      { sl: 20, name: "Ashish", email: "ashish.tiwari1@rsbglobal.com" },
+      { sl: 21, name: "Sudhir", email: "sudhir.sahoo@rsbglobal.com" },
+      { sl: 22, name: "Abhishek", email: "abhishek.pal@rsbglobal.com" },
+      { sl: 23, name: "Sudhir", email: "sudhir.sahoo@rsbglobal.com" },
+      { sl: 24, name: "Sudhir", email: "sudhir.sahoo@rsbglobal.com" },
+      { sl: 25, name: "Vikash", email: "vikas.kumar@rsbglobal.com" },
+      { sl: 26, name: "Shantanu", email: "santanu.singh@rsbglobal.com" },
+      { sl: 27, name: "Nihar", email: "nihar.khuntia@rsbglobal.com" },
+      { sl: 28, name: "Rupesh", email: "Rupesh.pandey@rsbglobal.com" },
+      { sl: 29, name: "Dipti", email: "dipti.das@rsbglobal.com" },
+    ]),
+  },
 ];
 
   for (const seed of seeds) {
