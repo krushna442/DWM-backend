@@ -13,8 +13,11 @@ router.post("/", ctrl.upsertReport);
 router.get("/", ctrl.list);
 router.get("/check/:date", ctrl.checkDate);  // must be BEFORE /:date
 router.get("/latest", ctrl.getLatest);        // must be BEFORE /:date
+router.get("/last-inserted", ctrl.getLastInserted);
+
 router.get("/:date", ctrl.getByDate);
 router.patch("/:date/fields/:fieldName", ctrl.updateField);
 router.delete("/:date", ctrl.remove);
+router.get("/month/:monthKey", ctrl.getByMonth);
 
 module.exports = router;

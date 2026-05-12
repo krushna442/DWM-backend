@@ -82,6 +82,20 @@ async function list(req, res) {
   }
 }
 
+// GET /api/reports/month/:monthKey
+// Returns all reports for a given month (YYYY-MM)
+async function getByMonth(req, res) {
+  try {
+    const { monthKey } = req.params;
+    if (!/^\d{4}-\d{2}$/.test(monthKey)) return R.error(res, "monthKey must be YYYY-MM");
+
+    const rows = await DailyReport.getByMonth(monthKey);
+    return R.ok(res, rows);
+  } catch (err) {
+    return R.serverError(res, err);
+  }
+}
+
 // DELETE /api/reports/:date
 async function remove(req, res) {
   try {
@@ -100,6 +114,21 @@ async function getLatest(req, res) {
     // getLastRecordBeforeDate returns a parseRow result — we re-fetch via getByDate for clean fromDb shape
     const [rows] = await require("../config/db").query(
       "SELECT * FROM daily_report ORDER BY report_date DESC LIMIT 1"
+    );
+    if (!rows || !rows.length) return R.ok(res, null);
+    const entry = DailyReport.fromDb(rows[0]);
+    return R.ok(res, entry);
+  } catch (err) {
+    return R.serverError(res, err);
+  }
+}
+
+// GET /api/reports/last-inserted
+// Returns the record inserted last (not according to date)
+async function getLastInserted(req, res) {
+  try {
+    const [rows] = await require("../config/db").query(
+        "SELECT * FROM daily_report ORDER BY submitted_at  DESC LIMIT 1"
     );
     if (!rows || !rows.length) return R.ok(res, null);
     const entry = DailyReport.fromDb(rows[0]);
@@ -164,6 +193,6 @@ async function getRangeAnalytics(req, res) {
 }
 
 module.exports = {
-  upsertReport, checkDate, updateField, getByDate, getLatest, list, remove,
-  getMonthlyAnalytics, getFieldAnalytics, getRangeAnalytics,
+  upsertReport, checkDate, updateField, getByDate, getLatest, getLastInserted, list, remove,
+  getMonthlyAnalytics, getFieldAnalytics, getRangeAnalytics, getByMonth
 };
