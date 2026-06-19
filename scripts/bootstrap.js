@@ -2,6 +2,7 @@
  * bootstrap.js
  * Run once: npm run bootstrap
  * Creates both tables and seeds default master data.
+ * Safe to re-run — uses IF NOT EXISTS and INSERT IGNORE throughout.
  */
 
 require("dotenv").config({ path: require("path").resolve(__dirname, "../.env") });
@@ -12,7 +13,7 @@ async function bootstrap() {
     host: process.env.DB_HOST || "localhost",
     port: process.env.DB_PORT || 3306,
     user: process.env.DB_USER || "root",
-    password: process.env.DB_PASSWORD || "Krushna72@",
+    password: process.env.DB_PASSWORD || "",
     multipleStatements: true,
   });
 
@@ -67,16 +68,15 @@ async function bootstrap() {
       f31_pallet_trolley_issue      JSON COMMENT 'Pallet Trolley Issue',
       f32_material_shortage         JSON COMMENT 'Material Shortage Issue',
       f33_other_critical_issue      JSON COMMENT 'Other Critical Issue',
-      f34_otherField1                JSON COMMENT 'Other Field 1',
-      f35_otherField2                JSON COMMENT 'Other Field 2',
-
+      f34_otherField1               JSON COMMENT 'Other Field 1',
+      f35_otherField2               JSON COMMENT 'Other Field 2',
 
       PRIMARY KEY (id),
       UNIQUE KEY uq_report_date (report_date),
       KEY idx_month_key (month_key)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
-  console.log("Table daily_report created.");
+  console.log("Table daily_report: ready.");
 
   // ─────────────────────────────────────────────────────────────────────
   // TABLE 2 — master_data
@@ -84,7 +84,7 @@ async function bootstrap() {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS master_data (
       id         INT UNSIGNED  NOT NULL AUTO_INCREMENT,
-      list_key   VARCHAR(64)   NOT NULL COMMENT 'customers | suppliers | machines | departments | part_types | field_owners | dept_owners',
+      list_key   VARCHAR(64)   NOT NULL COMMENT 'customers | suppliers | machines | departments | part_types | field_owners | dept_owners | employees',
       items      JSON          NOT NULL COMMENT 'Array of strings or objects',
       updated_at TIMESTAMP     NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
@@ -92,7 +92,7 @@ async function bootstrap() {
       UNIQUE KEY uq_list_key (list_key)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
-  console.log("Table master_data created.");
+  console.log("Table master_data: ready.");
 
   // ─────────────────────────────────────────────────────────────────────
   // TABLE 3 — users
@@ -111,134 +111,198 @@ async function bootstrap() {
       UNIQUE KEY uq_email (email)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
-  console.log("Table users created.");
+  console.log("Table users: ready.");
 
   // ─────────────────────────────────────────────────────────────────────
-  // Seed default master data
+  // TABLE 4 — daily_report_draft
   // ─────────────────────────────────────────────────────────────────────
-const seeds = [
-  {
-    list_key: "part_types",
-    items: JSON.stringify([
-      { id: "0", name: "Front", code: "FR", description: "Front part type", isActive: true },
-      { id: "1", name: "Rear", code: "RR", description: "Rear part type", isActive: true },
-      { id: "2", name: "I/A", code: "IA", description: "Inter Axial part type", isActive: true },
-    ]),
-  },
-  {
-    list_key: "customers",
-    items: JSON.stringify([
-      { id: "1", name: "TML", code: "TML", description: "Tata Motors Limited", isActive: true },
-      { id: "2", name: "ALL ALW", code: "ALW", description: "", isActive: true },
-      { id: "3", name: "ALL PNR", code: "PNR", description: "", isActive: true },
-    ]),
-  },
-  {
-    list_key: "suppliers",
-    items: JSON.stringify([
-      { id: "1", name: "Supplier A", code: "SUP-A", description: "Primary raw material supplier", isActive: true },
-      { id: "2", name: "Supplier B", code: "SUP-B", description: "Secondary supplier", isActive: true },
-      { id: "3", name: "Supplier C", code: "SUP-C", description: "Component supplier", isActive: true },
-    ]),
-  },
-  {
-    list_key: "machines",
-    items: JSON.stringify([
-      { id: "1", name: "Cutting Machine", code: "CUTTING", department: "1", description: "Cutting operations", isActive: true },
-      { id: "2", name: "Chamfering Machine", code: "CHAMF", department: "2", description: "Chamfering operations", isActive: true },
-      { id: "3", name: "Phosphating Unit", code: "PHOSP", department: "3", description: "Phosphating process", isActive: true },
-      { id: "4", name: "Washing Unit", code: "WASH", department: "4", description: "Washing operations", isActive: true },
-      { id: "5", name: "Primo Machine", code: "PRIMO", department: "5", description: "Primo operations", isActive: true },
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS daily_report_draft (
+      id           INT AUTO_INCREMENT PRIMARY KEY,
+      session_id   VARCHAR(64)  NOT NULL UNIQUE COMMENT 'Browser-generated UUID stored in localStorage',
+      report_date  DATE         NOT NULL,
+      data         LONGTEXT     NOT NULL COMMENT 'Full DailyEntry JSON from frontend',
+      updated_at   TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_session (session_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+  console.log("Table daily_report_draft: ready.");
 
-      { id: "6", name: "Welding Manual", code: "WELD-M", department: "6", description: "Manual welding", isActive: true },
-      { id: "7", name: "Welding LF", code: "WELD-LF", department: "7", description: "LF welding", isActive: true },
-      { id: "8", name: "Welding Tack", code: "WELD-TK", department: "8", description: "Tack welding", isActive: true },
+  // ─────────────────────────────────────────────────────────────────────
+  // TABLE 5 — attendance  (NEW)
+  // ─────────────────────────────────────────────────────────────────────
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS attendance (
+      id               INT AUTO_INCREMENT PRIMARY KEY,
+      attendance_date  DATE         NOT NULL,
+      type             ENUM('working','holiday') NOT NULL DEFAULT 'working',
+      holiday_name     VARCHAR(200) NULL    COMMENT 'Filled only when type=holiday',
+      records          JSON         NULL    COMMENT 'Array of {emp_code, name, status: P|A|H}',
+      created_at       TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+      updated_at       TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_attendance_date (attendance_date),
+      INDEX idx_att_date (attendance_date)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+  console.log("Table attendance: ready.");
 
-      { id: "9", name: "Joint Front", code: "JT-F", department: "9", description: "Front joint operations", isActive: true },
-      { id: "10", name: "Joint Rear", code: "JT-R", department: "10", description: "Rear joint operations", isActive: true },
-      { id: "11", name: "Joint IA", code: "JT-IA", department: "11", description: "IA joint operations", isActive: true },
+  // ─────────────────────────────────────────────────────────────────────
+  // SAFE ALTER — add any columns that might be missing from existing
+  //              daily_report rows (idempotent: ignores duplicate column errors)
+  // ─────────────────────────────────────────────────────────────────────
+  const safeAlter = async (sql) => {
+    try {
+      await conn.query(sql);
+    } catch (err) {
+      // 1060 = Duplicate column name — already exists, safe to ignore
+      if (err.errno !== 1060) throw err;
+    }
+  };
 
-      { id: "12", name: "Steering Rear", code: "STNG-R", department: "12", description: "Rear steering operations", isActive: true },
-      { id: "13", name: "Steering Front", code: "STNG-F", department: "13", description: "Front steering operations", isActive: true },
+  await safeAlter(`ALTER TABLE daily_report ADD COLUMN f34_otherField1 JSON NULL COMMENT 'Other Field 1'`);
+  await safeAlter(`ALTER TABLE daily_report ADD COLUMN f35_otherField2 JSON NULL COMMENT 'Other Field 2'`);
+  console.log("daily_report ALTER checks: done.");
 
-      { id: "14", name: "Final Assembly", code: "F-ASSY", department: "14", description: "Final assembly", isActive: true },
-
-      { id: "15", name: "Balancing Front", code: "BAL-F", department: "15", description: "Front balancing", isActive: true },
-      { id: "16", name: "Balancing Rear", code: "BAL-R", department: "16", description: "Rear balancing", isActive: true },
-
-      { id: "17", name: "Paint Shop", code: "PAINT-S", department: "17", description: "Painting operations", isActive: true },
-
-      { id: "18", name: "Forklift", code: "FORKLIFT", department: "18", description: "Material handling", isActive: true },
-      { id: "19", name: "Crane", code: "CRANE", department: "19", description: "Lifting operations", isActive: true },
-
-      { id: "20", name: "Seal Press", code: "S-PRESS", department: "20", description: "Seal press operations", isActive: true },
-      { id: "21", name: "Other Machine", code: "OTHER", department: "21", description: "Miscellaneous", isActive: true },
-
-      { id: "22", name: "B Cup Machine", code: "B-CUP", department: "22", description: "B Cup operations", isActive: true },
-      { id: "23", name: "Deadener Unit", code: "DEADEN", department: "23", description: "Deadener process", isActive: true },
-    ]),
-  },
-  {
-    list_key: "departments",
-    items: JSON.stringify([
-      { id: "1", name: "Human Resources", code: "HR", description: "HR department", isActive: true },
-      { id: "2", name: "Quality Assurance", code: "QA", description: "Quality department", isActive: true },
-      { id: "3", name: "Production", code: "PRD", description: "Production department", isActive: true },
-      { id: "4", name: "Sales", code: "SALES", description: "Sales department", isActive: true },
-      { id: "5", name: "Purchase", code: "PURC", description: "Procurement department", isActive: true },
-      { id: "6", name: "Maintenance", code: "MAINT", description: "Maintenance department", isActive: true },
-      { id: "7", name: "Service", code: "SERV", description: "Service department", isActive: true },
-      { id: "8", name: "Quality Management System", code: "QMS", description: "QMS department", isActive: true },
-      { id: "9", name: "Engineering", code: "ENG", description: "Engineering department", isActive: true },
-      { id: "10", name: "Planning", code: "PLAN", description: "Planning department", isActive: true },
-      { id: "11", name: "Others", code: "OTHERS", description: "Other activities", isActive: true },
-    ]),
-  },
-  {
-    list_key: "cumulative_data",
-    items:JSON.stringify([
-      {cumulativeOT:0},
-      {cumulativeElectricity:0},
-      {cumulativeDiesel:0},
-      {cumulativeTrainingHours:0 },
-      {cumulativesales:0}
-    ])
-  },
-  {
-    list_key: "dept_owners",
-    items: JSON.stringify([
-      { sl: 1, name: "Ashish", email: "ashish.tiwari1@rsbglobal.com" },
-      { sl: 2, name: "Sudhir", email: "sudhir.sahoo@rsbglobal.com" },
-      { sl: 3, name: "Brijesh", email: "brijesh.singh@rsbglobal.com" },
-      { sl: 4, name: "Brijesh", email: "brijesh.singh@rsbglobal.com" },
-      { sl: 5, name: "Brijesh", email: "brijesh.singh@rsbglobal.com" },
-      { sl: 6, name: "Brijesh", email: "brijesh.singh@rsbglobal.com" },
-      { sl: 7, name: "Brijesh", email: "brijesh.singh@rsbglobal.com" },
-      { sl: 8, name: "OM", email: "om.chand@rsbglobal.com" },
-      { sl: 9, name: "Rakesh", email: "rakesh.pal@rsbglobal.com" },
-      { sl: 10, name: "OM", email: "om.chand@rsbglobal.com" },
-      { sl: 11, name: "Dipti", email: "dipti.das@rsbglobal.com" },
-      { sl: 12, name: "Dipti", email: "dipti.das@rsbglobal.com" },
-      { sl: 13, name: "Sudhir", email: "sudhir.sahoo@rsbglobal.com" },
-      { sl: 14, name: "Ashish", email: "ashish.tiwari1@rsbglobal.com" },
-      { sl: 15, name: "Avinash", email: "avinash.choudhary@rsbglobal.com" },
-      { sl: 16, name: "Avinash", email: "avinash.choudhary@rsbglobal.com" },
-      { sl: 17, name: "Avinash", email: "avinash.choudhary@rsbglobal.com" },
-      { sl: 18, name: "Avinash", email: "avinash.choudhary@rsbglobal.com" },
-      { sl: 19, name: "OM", email: "om.chand@rsbglobal.com" },
-      { sl: 20, name: "Ashish", email: "ashish.tiwari1@rsbglobal.com" },
-      { sl: 21, name: "Sudhir", email: "sudhir.sahoo@rsbglobal.com" },
-      { sl: 22, name: "Abhishek", email: "abhishek.pal@rsbglobal.com" },
-      { sl: 23, name: "Sudhir", email: "sudhir.sahoo@rsbglobal.com" },
-      { sl: 24, name: "Sudhir", email: "sudhir.sahoo@rsbglobal.com" },
-      { sl: 25, name: "Vikash", email: "vikas.kumar@rsbglobal.com" },
-      { sl: 26, name: "Shantanu", email: "santanu.singh@rsbglobal.com" },
-      { sl: 27, name: "Nihar", email: "nihar.khuntia@rsbglobal.com" },
-      { sl: 28, name: "Rupesh", email: "Rupesh.pandey@rsbglobal.com" },
-      { sl: 29, name: "Dipti", email: "dipti.das@rsbglobal.com" },
-    ]),
-  },
-];
+  // ─────────────────────────────────────────────────────────────────────
+  // Seed default master data  (INSERT IGNORE = skip if already present)
+  // ─────────────────────────────────────────────────────────────────────
+  const seeds = [
+    {
+      list_key: "part_types",
+      items: JSON.stringify([
+        { id: "0", name: "Front", code: "FR", description: "Front part type", isActive: true },
+        { id: "1", name: "Rear",  code: "RR", description: "Rear part type",  isActive: true },
+        { id: "2", name: "I/A",  code: "IA", description: "Inter Axial part type", isActive: true },
+      ]),
+    },
+    {
+      list_key: "customers",
+      items: JSON.stringify([
+        { id: "1", name: "TML",     code: "TML", description: "Tata Motors Limited", isActive: true },
+        { id: "2", name: "ALL ALW", code: "ALW", description: "", isActive: true },
+        { id: "3", name: "ALL PNR", code: "PNR", description: "", isActive: true },
+      ]),
+    },
+    {
+      list_key: "suppliers",
+      items: JSON.stringify([
+        { id: "1", name: "Supplier A", code: "SUP-A", description: "Primary raw material supplier", isActive: true },
+        { id: "2", name: "Supplier B", code: "SUP-B", description: "Secondary supplier", isActive: true },
+        { id: "3", name: "Supplier C", code: "SUP-C", description: "Component supplier", isActive: true },
+      ]),
+    },
+    {
+      list_key: "machines",
+      items: JSON.stringify([
+        { id: "1",  name: "Cutting Machine",   code: "CUTTING",  department: "1",  description: "Cutting operations",    isActive: true },
+        { id: "2",  name: "Chamfering Machine",code: "CHAMF",    department: "2",  description: "Chamfering operations", isActive: true },
+        { id: "3",  name: "Phosphating Unit",  code: "PHOSP",    department: "3",  description: "Phosphating process",   isActive: true },
+        { id: "4",  name: "Washing Unit",      code: "WASH",     department: "4",  description: "Washing operations",    isActive: true },
+        { id: "5",  name: "Primo Machine",     code: "PRIMO",    department: "5",  description: "Primo operations",      isActive: true },
+        { id: "6",  name: "Welding Manual",    code: "WELD-M",   department: "6",  description: "Manual welding",        isActive: true },
+        { id: "7",  name: "Welding LF",        code: "WELD-LF",  department: "7",  description: "LF welding",            isActive: true },
+        { id: "8",  name: "Welding Tack",      code: "WELD-TK",  department: "8",  description: "Tack welding",          isActive: true },
+        { id: "9",  name: "Joint Front",       code: "JT-F",     department: "9",  description: "Front joint operations",isActive: true },
+        { id: "10", name: "Joint Rear",        code: "JT-R",     department: "10", description: "Rear joint operations", isActive: true },
+        { id: "11", name: "Joint IA",          code: "JT-IA",    department: "11", description: "IA joint operations",   isActive: true },
+        { id: "12", name: "Steering Rear",     code: "STNG-R",   department: "12", description: "Rear steering operations", isActive: true },
+        { id: "13", name: "Steering Front",    code: "STNG-F",   department: "13", description: "Front steering operations", isActive: true },
+        { id: "14", name: "Final Assembly",    code: "F-ASSY",   department: "14", description: "Final assembly",        isActive: true },
+        { id: "15", name: "Balancing Front",   code: "BAL-F",    department: "15", description: "Front balancing",       isActive: true },
+        { id: "16", name: "Balancing Rear",    code: "BAL-R",    department: "16", description: "Rear balancing",        isActive: true },
+        { id: "17", name: "Paint Shop",        code: "PAINT-S",  department: "17", description: "Painting operations",   isActive: true },
+        { id: "18", name: "Forklift",          code: "FORKLIFT", department: "18", description: "Material handling",     isActive: true },
+        { id: "19", name: "Crane",             code: "CRANE",    department: "19", description: "Lifting operations",    isActive: true },
+        { id: "20", name: "Seal Press",        code: "S-PRESS",  department: "20", description: "Seal press operations", isActive: true },
+        { id: "21", name: "Other Machine",     code: "OTHER",    department: "21", description: "Miscellaneous",         isActive: true },
+        { id: "22", name: "B Cup Machine",     code: "B-CUP",    department: "22", description: "B Cup operations",      isActive: true },
+        { id: "23", name: "Deadener Unit",     code: "DEADEN",   department: "23", description: "Deadener process",      isActive: true },
+      ]),
+    },
+    {
+      list_key: "departments",
+      items: JSON.stringify([
+        { id: "1",  name: "Human Resources",         code: "HR",     description: "HR department",         isActive: true },
+        { id: "2",  name: "Quality Assurance",        code: "QA",     description: "Quality department",    isActive: true },
+        { id: "3",  name: "Production",               code: "PRD",    description: "Production department", isActive: true },
+        { id: "4",  name: "Sales",                    code: "SALES",  description: "Sales department",      isActive: true },
+        { id: "5",  name: "Purchase",                 code: "PURC",   description: "Procurement department",isActive: true },
+        { id: "6",  name: "Maintenance",              code: "MAINT",  description: "Maintenance department",isActive: true },
+        { id: "7",  name: "Service",                  code: "SERV",   description: "Service department",    isActive: true },
+        { id: "8",  name: "Quality Management System",code: "QMS",    description: "QMS department",        isActive: true },
+        { id: "9",  name: "Engineering",              code: "ENG",    description: "Engineering department", isActive: true },
+        { id: "10", name: "Planning",                 code: "PLAN",   description: "Planning department",   isActive: true },
+        { id: "11", name: "Others",                   code: "OTHERS", description: "Other activities",      isActive: true },
+      ]),
+    },
+    {
+      list_key: "cumulative_data",
+      items: JSON.stringify([
+        { cumulativeOT: 0 },
+        { cumulativeElectricity: 0 },
+        { cumulativeDiesel: 0 },
+        { cumulativeTrainingHours: 0 },
+        { cumulativesales: 0 },
+      ]),
+    },
+    {
+      list_key: "dept_owners",
+      items: JSON.stringify([
+        { sl: 1,  name: "Ashish",   email: "ashish.tiwari1@rsbglobal.com" },
+        { sl: 2,  name: "Sudhir",   email: "sudhir.sahoo@rsbglobal.com" },
+        { sl: 3,  name: "Brijesh",  email: "brijesh.singh@rsbglobal.com" },
+        { sl: 4,  name: "Brijesh",  email: "brijesh.singh@rsbglobal.com" },
+        { sl: 5,  name: "Brijesh",  email: "brijesh.singh@rsbglobal.com" },
+        { sl: 6,  name: "Brijesh",  email: "brijesh.singh@rsbglobal.com" },
+        { sl: 7,  name: "Brijesh",  email: "brijesh.singh@rsbglobal.com" },
+        { sl: 8,  name: "OM",       email: "om.chand@rsbglobal.com" },
+        { sl: 9,  name: "Rakesh",   email: "rakesh.pal@rsbglobal.com" },
+        { sl: 10, name: "OM",       email: "om.chand@rsbglobal.com" },
+        { sl: 11, name: "Dipti",    email: "dipti.das@rsbglobal.com" },
+        { sl: 12, name: "Dipti",    email: "dipti.das@rsbglobal.com" },
+        { sl: 13, name: "Sudhir",   email: "sudhir.sahoo@rsbglobal.com" },
+        { sl: 14, name: "Ashish",   email: "ashish.tiwari1@rsbglobal.com" },
+        { sl: 15, name: "Avinash",  email: "avinash.choudhary@rsbglobal.com" },
+        { sl: 16, name: "Avinash",  email: "avinash.choudhary@rsbglobal.com" },
+        { sl: 17, name: "Avinash",  email: "avinash.choudhary@rsbglobal.com" },
+        { sl: 18, name: "Avinash",  email: "avinash.choudhary@rsbglobal.com" },
+        { sl: 19, name: "OM",       email: "om.chand@rsbglobal.com" },
+        { sl: 20, name: "Ashish",   email: "ashish.tiwari1@rsbglobal.com" },
+        { sl: 21, name: "Sudhir",   email: "sudhir.sahoo@rsbglobal.com" },
+        { sl: 22, name: "Abhishek", email: "abhishek.pal@rsbglobal.com" },
+        { sl: 23, name: "Sudhir",   email: "sudhir.sahoo@rsbglobal.com" },
+        { sl: 24, name: "Sudhir",   email: "sudhir.sahoo@rsbglobal.com" },
+        { sl: 25, name: "Vikash",   email: "vikas.kumar@rsbglobal.com" },
+        { sl: 26, name: "Shantanu", email: "santanu.singh@rsbglobal.com" },
+        { sl: 27, name: "Nihar",    email: "nihar.khuntia@rsbglobal.com" },
+        { sl: 28, name: "Rupesh",   email: "Rupesh.pandey@rsbglobal.com" },
+        { sl: 29, name: "Dipti",    email: "dipti.das@rsbglobal.com" },
+      ]),
+    },
+    // ── NEW: employees (used by attendance system) ─────────────────────
+    {
+      list_key: "employees",
+      items: JSON.stringify([
+        { id: "emp-1",  emp_code: "10006460", name: "Anaad Yadav",           nickname: "Anaad",      department: "Material" },
+        { id: "emp-2",  emp_code: "10000449", name: "Dipti Ranjan Das",      nickname: "Dipti",      department: "Purchase" },
+        { id: "emp-3",  emp_code: "10004930", name: "Om Chand",              nickname: "Om",         department: "Sales" },
+        { id: "emp-4",  emp_code: "10004529", name: "Rakesh Kr. Pal",        nickname: "Rakesh",     department: "Production" },
+        { id: "emp-5",  emp_code: "10004408", name: "Gaurav Kumar(O)",       nickname: "Gaurav",     department: "Production" },
+        { id: "emp-6",  emp_code: "10001807", name: "Brijesh Singh",         nickname: "Brijesh",    department: "Production" },
+        { id: "emp-7",  emp_code: "10004360", name: "Dharmendra Kumar(O)",   nickname: "Dharmendra", department: "Production" },
+        { id: "emp-8",  emp_code: "10000450", name: "Sanjay Kumar",          nickname: "Sanjay",     department: "Maintenance" },
+        { id: "emp-9",  emp_code: "10005521", name: "Sitesh Patnaik",        nickname: "Sitesh",     department: "Maintenance" },
+        { id: "emp-10", emp_code: "10005848", name: "Avinash Choudhary",     nickname: "Avinash",    department: "Maintenance" },
+        { id: "emp-11", emp_code: "10001405", name: "Sudhir Sahoo",          nickname: "Sudhir",     department: "Quality" },
+        { id: "emp-12", emp_code: "10006605", name: "Abhishek Pal",          nickname: "Abhishek",   department: "Quality" },
+        { id: "emp-13", emp_code: "10006606", name: "Ambuj Singh",           nickname: "Ambuj",      department: "Development" },
+        { id: "emp-14", emp_code: "10001497", name: "Nihar Khuntia",         nickname: "Nihar",      department: "Development" },
+        { id: "emp-15", emp_code: "10004237", name: "Rupesh Kr. Pandey",     nickname: "Rupesh",     department: "Planning" },
+        { id: "emp-16", emp_code: "10006680", name: "Shantanu Singh",        nickname: "Shantanu",   department: "QMS" },
+        { id: "emp-17", emp_code: "HR-001",   name: "Ashish Tiwari/Smriti", nickname: "Ashish",     department: "HR" },
+      ]),
+    },
+  ];
 
   for (const seed of seeds) {
     await conn.query(
@@ -246,9 +310,9 @@ const seeds = [
       [seed.list_key, seed.items]
     );
   }
-  console.log("Master data seeded.");
+  console.log("Master data seeded (INSERT IGNORE — existing rows untouched).");
 
-  // ── Seed default user ───────────────────────────────────────────────
+  // ── Seed default user ────────────────────────────────────────────────
   await conn.query(`
     INSERT IGNORE INTO users (name, email, user_id, password)
     VALUES (?, ?, ?, ?)
@@ -257,6 +321,12 @@ const seeds = [
 
   await conn.end();
   console.log("\nBootstrap complete ✓\n");
+  console.log("Tables created / verified:");
+  console.log("  ✓ daily_report");
+  console.log("  ✓ master_data  (with employees seed)");
+  console.log("  ✓ users");
+  console.log("  ✓ daily_report_draft");
+  console.log("  ✓ attendance");
 }
 
 bootstrap().catch((err) => {

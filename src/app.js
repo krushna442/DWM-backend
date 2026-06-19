@@ -11,6 +11,7 @@ const draftRoutes = require("./routes/draftReport.routes");
 const mailRoutes = require("./routes/mail.routes");
 const authRoutes = require("./routes/auth.routes");
 const deptOwnerRoutes = require("./routes/deptOwner.routes");
+const attendanceRoutes = require("./routes/attendance.routes");
 const { errorHandler, notFound } = require("./middleware/errorHandler");
 const app = express();
 
@@ -36,6 +37,7 @@ app.use("/api/master", masterDataRoutes);
 app.use("/api/draft", draftRoutes);
 app.use("/api/mail", mailRoutes);
 app.use("/api/dept-owners", deptOwnerRoutes);
+app.use("/api/attendance", attendanceRoutes);
 
 // ── Serve React Build ─────────────────────────────────────────────────────────
 app.use(express.static(path.join(__dirname, "../dist")));

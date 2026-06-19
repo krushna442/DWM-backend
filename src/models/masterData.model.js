@@ -1,6 +1,6 @@
 const pool = require("../config/db");
 
-const VALID_KEYS = ["part_types", "customers", "suppliers", "machines", "departments", "field_owners", "dept_owners"];
+const VALID_KEYS = ["part_types", "customers", "suppliers", "machines", "departments", "field_owners", "dept_owners", "employees"];
 
 function parseItems(row) {
   if (!row) return null;
